@@ -1,0 +1,452 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  nameKh       String?
+  phone        String?  @unique
+  telegramChatId String? @unique
+  avatarUrl    String?
+  role         UserRole @default(USER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  events         Event[]
+  collaborations EventCollaborator[]
+  vendorProfile  Vendor?
+  sessions       Session[]
+  reciprocityEntries ReciprocityEntry[]
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum UserRole {
+  USER
+  VENDOR
+  ADMIN
+}
+
+model Event {
+  id            String      @id @default(uuid())
+  userId        String
+  name          String
+  nameKh        String?
+  eventType     EventType   @default(WEDDING)
+  date          DateTime?
+  timeStart     String?
+  timeEnd       String?
+  location      String?
+  locationLat   Float?
+  locationLng   Float?
+  guestLimit    Int         @default(100)
+  budgetTotal   Float       @default(0)
+  currency      String      @default("USD")
+  coverImageUrl String?
+  khmerDay      String?
+  khqrAccount   String?
+  khqrMerchantName String?
+  khqrCurrency  String   @default("USD")
+  region        String?
+  groomBirthDate DateTime?
+  brideBirthDate DateTime?
+  status        EventStatus @default(PLANNING)
+  ceremonyConfig Json?
+  inviteConfig    Json?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  user          User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collaborators EventCollaborator[]
+  guests        Guest[]
+  budgetItems   BudgetItem[]
+  tasks         Task[]
+  photos        Photo[]
+  moneyGifts    MoneyGift[]
+  seatingLayout SeatingLayout?
+  timeline      TimelineItem[]
+  inviteViews   InviteView[]
+  aiCeremonyPlans AiCeremonyPlan[]
+  liveStreams   LiveStream[]
+  foodMenuItems FoodMenuItem[]
+}
+
+enum EventType {
+  WEDDING
+  BIRTHDAY
+  BODA
+  ENGAGEMENT
+  OTHER
+}
+
+enum EventStatus {
+  PLANNING
+  CONFIRMED
+  DONE
+  CANCELLED
+}
+
+model EventCollaborator {
+  id         String           @id @default(uuid())
+  eventId    String
+  userId     String?
+  email      String
+  role       CollaboratorRole @default(EDITOR)
+  invitedAt  DateTime         @default(now())
+  acceptedAt DateTime?
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id])
+}
+
+enum CollaboratorRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+model Guest {
+  id              String     @id @default(uuid())
+  eventId         String
+  name            String
+  nameKh          String?
+  phone           String?
+  tableNumber     Int?
+  seatNumber      Int?
+  side            GuestSide  @default(BOTH)
+  rsvpStatus      RsvpStatus @default(PENDING)
+  mealPreference  String?
+  plusOnes        Int        @default(0)
+  notes           String?
+  isHonoredGuest  Boolean    @default(false)
+  partnerName     String?
+  checkedIn       Boolean    @default(false)
+  checkedInAt     DateTime?
+  qrCode          String?    @unique
+  smsReminderSent Boolean    @default(false)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+enum GuestSide {
+  BRIDE
+  GROOM
+  BOTH
+}
+
+enum RsvpStatus {
+  CONFIRMED
+  DECLINED
+  PENDING
+  MAYBE
+}
+
+model BudgetItem {
+  id          String         @id @default(uuid())
+  eventId     String
+  category    BudgetCategory @default(OTHER)
+  name        String
+  vendorName  String?
+  vendorPhone String?
+  estimated   Float          @default(0)
+  actual      Float          @default(0)
+  depositPaid Float          @default(0)
+  fullyPaid   Boolean        @default(false)
+  dueDate     DateTime?
+  notes       String?
+  createdAt   DateTime       @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+enum BudgetCategory {
+  FOOD
+  VENUE
+  MUSIC
+  FLOWERS
+  PHOTOGRAPHY
+  DRESS
+  TRANSPORT
+  DECORATION
+  INVITATIONS
+  OTHER
+}
+
+enum FoodMenuCategory {
+  MONKS
+  BREAKFAST
+  LUNCH
+  DINNER
+  DESSERT
+  DRINK
+  SNACK
+  OFFERING
+}
+
+model FoodMenuItem {
+  id            String           @id @default(uuid())
+  eventId       String
+  category      FoodMenuCategory @default(DINNER)
+  name          String
+  nameKh        String?
+  qtyPerGuest   Float?
+  quantity      Float?
+  unit          String?
+  estimatedCost Float            @default(0)
+  notes         String?
+  sortOrder     Int              @default(0)
+  createdAt     DateTime         @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+model Task {
+  id          String       @id @default(uuid())
+  eventId     String
+  title       String
+  titleKh     String?
+  assignedTo  String?
+  dueDate     DateTime?
+  priority    TaskPriority @default(MEDIUM)
+  status      TaskStatus   @default(TODO)
+  sortOrder   Int          @default(0)
+  vendorCategory String?
+  completedAt DateTime?
+  createdAt   DateTime     @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+enum TaskPriority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+model Photo {
+  id            String   @id @default(uuid())
+  eventId       String
+  uploaderName  String?
+  uploaderPhone String?
+  storageUrl    String
+  thumbnailUrl  String?
+  approved      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+model MoneyGift {
+  id            String   @id @default(uuid())
+  eventId       String
+  guestId       String?
+  senderName    String
+  giverPhone    String?
+  amount        Float
+  currency      String   @default("USD")
+  paymentMethod String?
+  message       String?
+  khqrTxnRef    String?
+  recordedBy    String?
+  confirmed     Boolean  @default(false)
+  receivedAt    DateTime?
+  createdAt     DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+model SeatingLayout {
+  id         String   @id @default(uuid())
+  eventId    String   @unique
+  layoutJson Json
+  updatedAt  DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+model TimelineItem {
+  id          String   @id @default(uuid())
+  eventId     String
+  title       String
+  titleKh     String?
+  description String?
+  startTime   String?
+  durationMin Int?
+  isCurrent   Boolean  @default(false)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+model InviteView {
+  id        String   @id @default(uuid())
+  eventId   String
+  ipHash    String?
+  userAgent String?
+  viewedAt  DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+model Vendor {
+  id             String         @id @default(uuid())
+  userId         String         @unique
+  businessName   String
+  businessNameKh String?
+  category       VendorCategory
+  province       String
+  phone          String
+  facebookUrl    String?
+  telegramUrl    String?
+  description    String?
+  priceFrom      Float?
+  priceTo        Float?
+  currency       String         @default("USD")
+  coverImageUrl  String?
+  portfolioUrls  String[]
+  verified       Boolean        @default(false)
+  featured       Boolean        @default(false)
+  createdAt      DateTime       @default(now())
+
+  user    User           @relation(fields: [userId], references: [id])
+  reviews VendorReview[]
+}
+
+enum VendorCategory {
+  CATERING
+  MUSIC
+  FLOWERS
+  PHOTOGRAPHY
+  VENUE
+  DRESS
+  TRANSPORT
+  DECORATION
+  MAKEUP
+  MC
+  OTHER
+}
+
+model VendorReview {
+  id        String   @id @default(uuid())
+  vendorId  String
+  userName  String
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+}
+
+model AiCeremonyPlan {
+  id              String   @id @default(uuid())
+  eventId         String
+  inputBudget     Float
+  inputMaxDays    Int
+  inputRegion     String
+  inputGuestCount Int
+  inputCurrency   String   @default("USD")
+  aiOutput        Json
+  generatedAt     DateTime @default(now())
+  accepted        Boolean  @default(false)
+
+  event Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  items AiPlanItem[]
+}
+
+model AiPlanItem {
+  id                    String  @id @default(uuid())
+  planId                String
+  ceremonyId            String
+  included              Boolean @default(true)
+  mergedIntoDay         Int?
+  reasonKm              String?
+  reasonEn              String?
+  estimatedCost         Float   @default(0)
+  estimatedTrayCount    Int     @default(0)
+  estimatedTrayCarriers Int     @default(0)
+
+  plan AiCeremonyPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+}
+
+enum ReciprocityStatus {
+  OWED
+  REPAID
+}
+
+model ReciprocityEntry {
+  id               String            @id @default(uuid())
+  ownerUserId      String
+  counterpartyName String
+  counterpartyPhone String?
+  amountReceived   Float
+  currency         String            @default("USD")
+  eventDate        DateTime?
+  eventType        String?
+  sourceEventId    String?
+  linkedGiftId     String?
+  status           ReciprocityStatus @default(OWED)
+  repaidAt         DateTime?
+  note             String?
+  createdAt        DateTime          @default(now())
+
+  owner User @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+}
+
+enum LiveStreamStatus {
+  SCHEDULED
+  LIVE
+  ENDED
+}
+
+model LiveStream {
+  id          String           @id @default(uuid())
+  eventId     String
+  title       String
+  playbackUrl String?
+  embedUrl    String?
+  scheduledAt DateTime?
+  status      LiveStreamStatus @default(SCHEDULED)
+  isPublic    Boolean          @default(true)
+  accessCode  String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  event    Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  messages StreamMessage[]
+}
+
+model StreamMessage {
+  id         String   @id @default(uuid())
+  streamId   String
+  viewerName String
+  message    String
+  country    String?
+  createdAt  DateTime @default(now())
+
+  stream LiveStream @relation(fields: [streamId], references: [id], onDelete: Cascade)
+}

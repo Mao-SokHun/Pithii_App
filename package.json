@@ -1,0 +1,13 @@
+{
+  "name": "pithii",
+  "private": true,
+  "version": "1.0.0",
+  "packageManager": "pnpm@11.1.3",
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter @pithii/backend --filter @pithii/platform dev",
+    "dev:backend": "pnpm --filter @pithii/backend dev",
+    "dev:platform": "pnpm --filter @pithii/platform dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint"
+  }
+}

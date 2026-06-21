@@ -1,0 +1,12 @@
+node_modules
+.pnpm-store
+dist
+.DS_Store
+.env
+.env.local
+backend/.env
+platform/.env
+backend/uploads/*
+!backend/uploads/.gitkeep
+coverage
+*.log

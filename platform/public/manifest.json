@@ -1,0 +1,11 @@
+{
+  "name": "Pithii — ពិធី",
+  "short_name": "Pithii",
+  "description": "Cambodia event planning platform",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07070f",
+  "theme_color": "#07070f",
+  "lang": "km",
+  "icons": []
+}
