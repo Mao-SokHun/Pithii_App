@@ -31,6 +31,8 @@ import { PublicPhotosPage } from "./pages/public/PublicPhotosPage";
 import { PublicLivePage } from "./pages/public/PublicLivePage";
 import { PublicGiftsPage } from "./pages/public/PublicGiftsPage";
 import { PublicCheckinPage } from "./pages/public/PublicCheckinPage";
+import { PublicTimelinePage } from "./pages/public/PublicTimelinePage";
+import { CheckinScannerPage } from "./pages/events/CheckinScannerPage";
 
 export function App() {
   return (
@@ -48,6 +50,7 @@ export function App() {
           <Route path="/live/:id" element={<PublicLivePage />} />
           <Route path="/gifts/:id" element={<PublicGiftsPage />} />
           <Route path="/checkin/:token" element={<PublicCheckinPage />} />
+          <Route path="/timeline/:id" element={<PublicTimelinePage />} />
           <Route path="/vendors" element={<VendorsPage />} />
           <Route path="/vendors/:id" element={<VendorDetailPage />} />
 
@@ -60,6 +63,7 @@ export function App() {
             <Route path="/events/:id" element={<EventLayout />}>
               <Route index element={<EventOverviewPage />} />
               <Route path="guests" element={<GuestsPage />} />
+              <Route path="checkin" element={<CheckinScannerPage />} />
               <Route path="budget" element={<BudgetPage />} />
               <Route path="ceremonies" element={<CeremoniesPage />} />
               <Route path="ai-planner" element={<AiCeremonyPlannerPage />} />

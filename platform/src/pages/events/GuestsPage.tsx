@@ -10,6 +10,7 @@ import {
   importGuestsCsv,
   listGuests,
   pick,
+  remindPendingGuests,
   t,
   updateGuest,
   type Guest,
@@ -19,7 +20,7 @@ import {
 } from "@pithii/shared";
 import { useLanguage } from "../../context/LanguageContext";
 import type { EventOutletContext } from "../../components/EventLayout";
-import { EmptyState, MetricGrid, PageHeader } from "../../components/ui";
+import { EmptyState, MetricGrid, PageHeader, ToolbarItem, ToolbarMenu } from "../../components/ui";
 
 const RSVP_OPTIONS: RsvpStatus[] = ["CONFIRMED", "PENDING", "DECLINED", "MAYBE"];
 
@@ -65,6 +66,7 @@ export function GuestsPage() {
   const [editHonored, setEditHonored] = useState(false);
   const [editPartner, setEditPartner] = useState("");
   const [stats, setStats] = useState<GuestStats | null>(null);
+  const [remindMsg, setRemindMsg] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const honoredCount = guests.filter((g) => g.isHonoredGuest).length;
@@ -152,21 +154,32 @@ export function GuestsPage() {
         title="Guests"
         titleKh="ភ្ញៀវ & RSVP"
         action={
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn-ghost text-xs" onClick={onExport}>
-              {pick(lang, "Export CSV", "Export CSV")}
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <button type="button" className="btn-primary w-full sm:w-auto" onClick={() => setShowForm(!showForm)}>
+              + {t(lang, "add")}
             </button>
-            <button type="button" className="btn-ghost text-xs" onClick={() => fileRef.current?.click()}>
-              {pick(lang, "Import CSV", "Import CSV")}
-            </button>
+            <ToolbarMenu>
+              <ToolbarItem onClick={onExport}>{pick(lang, "Export CSV", "Export CSV")}</ToolbarItem>
+              <ToolbarItem onClick={() => fileRef.current?.click()}>{pick(lang, "Import CSV", "Import CSV")}</ToolbarItem>
+              <ToolbarItem
+                onClick={async () => {
+                  setRemindMsg("");
+                  try {
+                    const r = await remindPendingGuests(event.id);
+                    setRemindMsg(pick(lang, `ផ្ញើ ${r.sent}`, `Sent ${r.sent}`));
+                  } catch (e) {
+                    setRemindMsg(e instanceof Error ? e.message : "Failed");
+                  }
+                }}
+              >
+                {pick(lang, "រំលឹក RSVP", "Remind RSVP")}
+              </ToolbarItem>
+            </ToolbarMenu>
             <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) onImport(f);
               e.target.value = "";
             }} />
-            <button type="button" className="btn-primary" onClick={() => setShowForm(!showForm)}>
-              + {t(lang, "add")}
-            </button>
           </div>
         }
       />
@@ -190,6 +203,7 @@ export function GuestsPage() {
       )}
 
       {importError && <p className="mb-4 text-sm text-danger">{importError}</p>}
+      {remindMsg && <p className="mb-4 text-sm text-accent">{remindMsg}</p>}
 
       {showForm && (
         <form className="glass-strong mb-6 space-y-3 rounded-[22px] p-5" onSubmit={onAdd}>
@@ -231,32 +245,66 @@ export function GuestsPage() {
                 {g.isHonoredGuest && ` · 🕯 ${pick(lang, "កិត្តិយស", "Honored")}`}
               </p>
             </div>
-            <div className="flex gap-2">
-              <button type="button" className="btn-ghost text-xs" onClick={() => openEdit(g)}>
-                {t(lang, "edit")}
-              </button>
-              {g.qrCode && (
-                <button type="button" className="btn-ghost text-xs" onClick={() => showQr(g.id)}>
-                  QR
+            <div className="flex shrink-0 gap-2">
+              <div className="hidden flex-wrap gap-2 sm:flex">
+                <button type="button" className="btn-ghost text-xs" onClick={() => openEdit(g)}>
+                  {t(lang, "edit")}
                 </button>
-              )}
-              {!g.checkedIn && (
+                {g.qrCode && (
+                  <button type="button" className="btn-ghost text-xs" onClick={() => showQr(g.id)}>
+                    QR
+                  </button>
+                )}
+                {!g.checkedIn && (
+                  <button
+                    type="button"
+                    className="btn-ghost text-xs"
+                    onClick={async () => { await checkinGuest(event.id, g.id); load(); }}
+                  >
+                    {t(lang, "checkin")}
+                  </button>
+                )}
+                {g.checkedIn && <span className="badge">✓ {t(lang, "checkin")}</span>}
                 <button
                   type="button"
-                  className="btn-ghost text-xs"
-                  onClick={async () => { await checkinGuest(event.id, g.id); load(); }}
+                  className="btn-ghost text-xs text-danger"
+                  onClick={async () => { await deleteGuest(event.id, g.id); load(); reloadEvent(); }}
                 >
-                  {t(lang, "checkin")}
+                  {t(lang, "delete")}
                 </button>
-              )}
-              {g.checkedIn && <span className="badge">✓ {t(lang, "checkin")}</span>}
-              <button
-                type="button"
-                className="btn-ghost text-xs text-danger"
-                onClick={async () => { await deleteGuest(event.id, g.id); load(); reloadEvent(); }}
-              >
-                {t(lang, "delete")}
-              </button>
+              </div>
+              <details className="guest-actions-menu relative sm:hidden">
+                <summary className="btn-ghost list-none cursor-pointer px-3 text-xs [&::-webkit-details-marker]:hidden">
+                  ⋮
+                </summary>
+                <div className="glass-strong absolute right-0 z-10 mt-1 min-w-[9rem] rounded-xl p-1 shadow-xl">
+                  <button type="button" className="guest-actions-item" onClick={() => openEdit(g)}>
+                    {t(lang, "edit")}
+                  </button>
+                  {g.qrCode && (
+                    <button type="button" className="guest-actions-item" onClick={() => showQr(g.id)}>
+                      QR
+                    </button>
+                  )}
+                  {!g.checkedIn && (
+                    <button
+                      type="button"
+                      className="guest-actions-item"
+                      onClick={async () => { await checkinGuest(event.id, g.id); load(); }}
+                    >
+                      {t(lang, "checkin")}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="guest-actions-item text-danger"
+                    onClick={async () => { await deleteGuest(event.id, g.id); load(); reloadEvent(); }}
+                  >
+                    {t(lang, "delete")}
+                  </button>
+                </div>
+              </details>
+              {g.checkedIn && <span className="badge sm:hidden">✓</span>}
             </div>
           </div>
         ))}

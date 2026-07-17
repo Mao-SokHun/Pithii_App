@@ -23,6 +23,34 @@ router.get("/", async (req, res) => {
   return res.json({ data: { entries, owedTotal } });
 });
 
+router.post("/", async (req, res) => {
+  const parsed = z.object({
+    counterpartyName: z.string().min(1),
+    counterpartyPhone: z.string().optional(),
+    amountReceived: z.number().positive(),
+    currency: z.string().optional(),
+    eventDate: z.string().datetime().optional(),
+    eventType: z.string().optional(),
+    note: z.string().optional(),
+  }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+
+  const entry = await prisma.reciprocityEntry.create({
+    data: {
+      ownerUserId: req.user!.id,
+      counterpartyName: parsed.data.counterpartyName,
+      counterpartyPhone: parsed.data.counterpartyPhone,
+      amountReceived: parsed.data.amountReceived,
+      currency: parsed.data.currency ?? "USD",
+      eventDate: parsed.data.eventDate ? new Date(parsed.data.eventDate) : undefined,
+      eventType: parsed.data.eventType,
+      note: parsed.data.note,
+      status: "OWED",
+    },
+  });
+  return res.status(201).json({ data: entry });
+});
+
 router.put("/:entryId/repay", async (req, res) => {
   const entry = await prisma.reciprocityEntry.findFirst({
     where: { id: req.params.entryId, ownerUserId: req.user!.id },

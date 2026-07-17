@@ -87,6 +87,8 @@ export type Event = {
   timeStart?: string | null;
   timeEnd?: string | null;
   location?: string | null;
+  locationLat?: number | null;
+  locationLng?: number | null;
   guestLimit: number;
   budgetTotal: number;
   currency: string;
@@ -328,6 +330,16 @@ export type ShareLinks = {
   photoWallUrl: string;
   liveUrl: string;
   giftUrl: string;
+  timelineUrl: string;
+};
+
+export type InviteStats = {
+  views: number;
+  viewsLast7Days: number;
+  rsvpTotal: number;
+  rsvpConfirmed: number;
+  rsvpPending: number;
+  rsvpDeclined: number;
 };
 
 export type AuthResponse = { user: User; token: string };
@@ -339,8 +351,11 @@ export type CreateEventInput = {
   timeStart?: string;
   timeEnd?: string;
   location?: string;
+  locationLat?: number;
+  locationLng?: number;
   guestLimit?: number;
   budgetTotal?: number;
+  status?: EventStatus;
 };
 
 export type SeatingTable = {

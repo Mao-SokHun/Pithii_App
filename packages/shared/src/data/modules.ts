@@ -23,6 +23,7 @@ export const EVENT_MODULES: EventModule[] = [
   { key: "budget", icon: "💰", path: "budget", label: { kh: "ថវិកា", en: "Budget" }, group: "plan" },
   { key: "tasks", icon: "✅", path: "tasks", label: { kh: "កិច្ចការ", en: "Tasks" }, group: "plan" },
   { key: "guests", icon: "👥", path: "guests", label: { kh: "ភ្ញៀវ", en: "Guests" }, group: "people" },
+  { key: "checkin", icon: "📷", path: "checkin", label: { kh: "Check-in", en: "Check-in" }, group: "people" },
   { key: "seating", icon: "🪑", path: "seating", label: { kh: "តុ", en: "Seating" }, group: "people" },
   { key: "invitation", icon: "💌", path: "invitation", label: { kh: "សំបុត្រ", en: "Invite" }, group: "people" },
   { key: "timeline", icon: "⏱", path: "timeline", label: { kh: "Timeline", en: "Timeline" }, group: "event_day" },
@@ -40,4 +41,4 @@ export const QUICK_ACTIONS = [
   { key: "vendors", icon: "🏪", label: { kh: "Vendor", en: "Vendors" }, path: "/vendors" },
 ] as const;
 
-export const MOBILE_QUICK_NAV = ["overview", "ai-planner", "guests", "gifts", "live"] as const;
+export const MOBILE_QUICK_NAV = ["overview", "guests", "invitation"] as const;

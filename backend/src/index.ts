@@ -1,3 +1,4 @@
+import type { NextFunction, Request, Response } from "express";
 import "dotenv/config";
 import cors from "cors";
 import path from "node:path";
@@ -25,7 +26,9 @@ import ceremonyCatalogRoutes from "./routes/ceremonyCatalog.js";
 import aiCeremonyRoutes from "./routes/aiCeremony.js";
 import reciprocityRoutes from "./routes/reciprocity.js";
 import liveStreamRoutes from "./routes/liveStreams.js";
+import collaboratorRoutes from "./routes/collaborators.js";
 import { initSocket } from "./lib/socket.js";
+import { corsOriginCallback } from "./lib/cors.js";
 
 const app = express();
 const server = createServer(app);
@@ -33,7 +36,7 @@ const port = Number(process.env.PORT ?? 4000);
 
 app.use(
   cors({
-    origin: process.env.CORS_ORIGIN ?? "http://localhost:5173",
+    origin: corsOriginCallback,
     credentials: true,
   }),
 );
@@ -48,6 +51,7 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/events", eventRoutes);
+app.use("/api/events/:eventId/collaborators", collaboratorRoutes);
 app.use("/api/events/:eventId/guests", guestRoutes);
 app.use("/api/events/:eventId/budget", budgetRoutes);
 app.use("/api/events/:eventId/food-menu", foodMenuRoutes);
@@ -68,8 +72,17 @@ app.use("/api/telegram", telegramRoutes);
 app.use("/api/ai", aiRoutes);
 app.use("/api/upload", uploadRoutes);
 
+app.use((_req, res) => {
+  res.status(404).json({ error: "Not found" });
+});
+
+app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+  console.error(err);
+  res.status(500).json({ error: err.message || "Internal server error" });
+});
+
 initSocket(server);
 
-server.listen(port, () => {
-  console.log(`Pithii API running on http://localhost:${port}`);
+server.listen(port, "0.0.0.0", () => {
+  console.log(`Pithii API running on port ${port}`);
 });

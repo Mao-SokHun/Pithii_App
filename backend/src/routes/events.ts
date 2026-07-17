@@ -21,8 +21,11 @@ const createEventSchema = z.object({
   timeStart: z.string().optional(),
   timeEnd: z.string().optional(),
   location: z.string().optional(),
+  locationLat: z.number().optional(),
+  locationLng: z.number().optional(),
   guestLimit: z.number().int().positive().optional(),
   budgetTotal: z.number().nonnegative().optional(),
+  status: z.enum(["PLANNING", "CONFIRMED", "DONE", "CANCELLED"]).optional(),
   khqrAccount: z.string().optional(),
   khqrMerchantName: z.string().optional(),
   khqrCurrency: z.enum(["USD", "KHR"]).optional(),
@@ -120,6 +123,39 @@ router.get("/:id/invite-link", async (req, res) => {
       photoWallUrl: `${base}/photos/${event.id}`,
       liveUrl: `${base}/live/${event.id}`,
       giftUrl: `${base}/gifts/${event.id}`,
+      timelineUrl: `${base}/timeline/${event.id}`,
+    },
+  });
+});
+
+router.get("/:id/invite-stats", async (req, res) => {
+  const event = await prisma.event.findFirst({
+    where: { id: req.params.id, userId: req.user!.id },
+  });
+  if (!event) return res.status(404).json({ error: "Event not found" });
+
+  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const [views, viewsLast7Days, rsvpGroups] = await Promise.all([
+    prisma.inviteView.count({ where: { eventId: event.id } }),
+    prisma.inviteView.count({ where: { eventId: event.id, viewedAt: { gte: weekAgo } } }),
+    prisma.guest.groupBy({
+      by: ["rsvpStatus"],
+      where: { eventId: event.id },
+      _count: true,
+    }),
+  ]);
+
+  const count = (status: string) =>
+    rsvpGroups.find((g) => g.rsvpStatus === status)?._count ?? 0;
+
+  return res.json({
+    data: {
+      views,
+      viewsLast7Days,
+      rsvpTotal: rsvpGroups.reduce((s, g) => s + g._count, 0),
+      rsvpConfirmed: count("CONFIRMED"),
+      rsvpPending: count("PENDING"),
+      rsvpDeclined: count("DECLINED"),
     },
   });
 });

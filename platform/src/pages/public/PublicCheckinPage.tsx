@@ -68,7 +68,24 @@ export function PublicCheckinPage() {
                 </p>
               </div>
             ) : (
-              <button
+              <>
+                {(preview.guest.tableNumber || preview.guest.mealPreference) && (
+                  <div className="mt-4 rounded-xl bg-white/5 p-3 text-sm">
+                    {preview.guest.tableNumber && (
+                      <p>{pick(lang, "តុ", "Table")}: <strong>{preview.guest.tableNumber}</strong></p>
+                    )}
+                    {preview.guest.mealPreference && (
+                      <p>{pick(lang, "អាហារ", "Meal")}: <strong>{preview.guest.mealPreference}</strong></p>
+                    )}
+                    {(preview.guest.plusOnes ?? 0) > 0 && (
+                      <p>{pick(lang, "ភ្ញៀវបន្ថែម", "Plus ones")}: +{preview.guest.plusOnes}</p>
+                    )}
+                  </div>
+                )}
+                {preview.event.location && (
+                  <p className="mt-3 text-sm text-muted">📍 {preview.event.location}</p>
+                )}
+                <button
                 type="button"
                 className="btn-primary mt-8 w-full py-4 text-lg"
                 disabled={loading}
@@ -76,6 +93,7 @@ export function PublicCheckinPage() {
               >
                 {pick(lang, "Check-in ឥឡូវ", "Check in now")}
               </button>
+              </>
             )}
           </div>
         )}

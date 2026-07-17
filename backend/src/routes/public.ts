@@ -63,21 +63,59 @@ router.post("/rsvp/:eventId", async (req, res) => {
   const event = await getEventById(String(req.params.eventId));
   if (!event) return res.status(404).json({ error: "Event not found" });
 
-  const guest = await prisma.guest.create({
-    data: {
-      eventId: event.id,
-      name: parsed.data.name,
-      phone: parsed.data.phone,
-      rsvpStatus: parsed.data.rsvpStatus,
-      plusOnes: parsed.data.plusOnes ?? 0,
-      mealPreference: parsed.data.mealPreference,
-      qrCode: randomUUID(),
-    },
-  });
-  return res.status(201).json({
+  if (parsed.data.rsvpStatus === "CONFIRMED" && event.guestLimit > 0) {
+    const confirmed = await prisma.guest.findMany({
+      where: { eventId: event.id, rsvpStatus: "CONFIRMED" },
+      select: { plusOnes: true },
+    });
+    const headcount = confirmed.reduce((s, g) => s + 1 + (g.plusOnes ?? 0), 0);
+    const incoming = 1 + (parsed.data.plusOnes ?? 0);
+    if (headcount + incoming > event.guestLimit) {
+      return res.status(409).json({ error: "Guest limit reached for this event" });
+    }
+  }
+
+  const existing = parsed.data.phone
+    ? await prisma.guest.findFirst({
+        where: { eventId: event.id, phone: parsed.data.phone },
+      })
+    : await prisma.guest.findFirst({
+        where: {
+          eventId: event.id,
+          name: { equals: parsed.data.name, mode: "insensitive" },
+          phone: null,
+        },
+      });
+
+  const guest = existing
+    ? await prisma.guest.update({
+        where: { id: existing.id },
+        data: {
+          name: parsed.data.name,
+          phone: parsed.data.phone,
+          rsvpStatus: parsed.data.rsvpStatus,
+          plusOnes: parsed.data.plusOnes ?? existing.plusOnes,
+          mealPreference: parsed.data.mealPreference ?? existing.mealPreference,
+          qrCode: existing.qrCode ?? randomUUID(),
+        },
+      })
+    : await prisma.guest.create({
+        data: {
+          eventId: event.id,
+          name: parsed.data.name,
+          phone: parsed.data.phone,
+          rsvpStatus: parsed.data.rsvpStatus,
+          plusOnes: parsed.data.plusOnes ?? 0,
+          mealPreference: parsed.data.mealPreference,
+          qrCode: randomUUID(),
+        },
+      });
+
+  return res.status(existing ? 200 : 201).json({
     data: {
       ...guest,
       checkinUrl: guest.qrCode ? checkinUrl(guest.qrCode) : null,
+      updated: Boolean(existing),
     },
   });
 });
@@ -106,7 +144,7 @@ router.post("/photos/:eventId", async (req, res) => {
   if (!event) return res.status(404).json({ error: "Event not found" });
 
   const photo = await prisma.photo.create({
-    data: { eventId: event.id, ...parsed.data, approved: true },
+    data: { eventId: event.id, ...parsed.data, approved: false },
   });
   emitToEvent(event.id, "new-photo", photo);
   return res.status(201).json({ data: photo });
@@ -122,7 +160,7 @@ router.post("/photos/:eventId/upload", uploadMiddleware.single("file"), async (r
     const url = await saveImage(req.file.buffer, fileExt(req.file.mimetype));
     const uploaderName = (req.body as { uploaderName?: string }).uploaderName ?? "Guest";
     const photo = await prisma.photo.create({
-      data: { eventId: event.id, storageUrl: url, uploaderName, approved: true },
+      data: { eventId: event.id, storageUrl: url, uploaderName, approved: false },
     });
     emitToEvent(event.id, "new-photo", photo);
     return res.status(201).json({ data: photo });
@@ -259,8 +297,17 @@ router.get("/checkin/:token", async (req, res) => {
 
   return res.json({
     data: {
-      guest: { id: guest.id, name: guest.name, nameKh: guest.nameKh, checkedIn: guest.checkedIn },
-      event: { name: event.name, nameKh: event.nameKh, date: event.date },
+      guest: {
+        id: guest.id,
+        name: guest.name,
+        nameKh: guest.nameKh,
+        checkedIn: guest.checkedIn,
+        mealPreference: guest.mealPreference,
+        side: guest.side,
+        tableNumber: guest.tableNumber,
+        plusOnes: guest.plusOnes,
+      },
+      event: { name: event.name, nameKh: event.nameKh, date: event.date, location: event.location },
     },
   });
 });

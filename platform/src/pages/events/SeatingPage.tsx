@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { useOutletContext } from "react-router-dom";
 import {
   addSeatingTable,
@@ -6,6 +6,7 @@ import {
   listGuests,
   pick,
   saveSeatingLayout,
+  updateGuest,
   type Guest,
   type SeatingLayout,
   type SeatingTable,
@@ -22,6 +23,8 @@ export function SeatingPage() {
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
   const [label, setLabel] = useState("");
   const [dragging, setDragging] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
   const canvasRef = useRef<HTMLDivElement>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -35,9 +38,15 @@ export function SeatingPage() {
   const scheduleSave = useCallback((next: SeatingLayout) => {
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
-      saveSeatingLayout(event.id, next).catch(() => {});
+      setSaving(true);
+      setSaveError("");
+      saveSeatingLayout(event.id, next)
+        .catch((e) => {
+          setSaveError(e instanceof Error ? e.message : pick(lang, "រក្សាទុកមិនបាន", "Save failed"));
+        })
+        .finally(() => setSaving(false));
     }, 400);
-  }, [event.id]);
+  }, [event.id, lang]);
 
   async function onAdd(e: FormEvent) {
     e.preventDefault();
@@ -51,7 +60,12 @@ export function SeatingPage() {
       ),
     };
     setLayout(withPos);
-    await saveSeatingLayout(event.id, withPos);
+    setSaveError("");
+    try {
+      await saveSeatingLayout(event.id, withPos);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : pick(lang, "រក្សាទុកមិនបាន", "Save failed"));
+    }
     setLabel("");
   }
 
@@ -59,7 +73,7 @@ export function SeatingPage() {
     setDragging(tableId);
   }
 
-  function onDragMove(e: MouseEvent) {
+  function onDragMove(e: PointerEvent) {
     if (!dragging || !canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
     const x = Math.max(0, Math.min(e.clientX - rect.left - 40, rect.width - 80));
@@ -77,26 +91,37 @@ export function SeatingPage() {
     setDragging(null);
   }
 
-  function toggleGuest(tableId: string, guestId: string) {
-    setLayout((prev) => {
-      const table = prev.tables.find((t) => t.id === tableId);
-      if (!table) return prev;
+  function tableNumberFromLabel(label: string): number | undefined {
+    const n = parseInt(label, 10);
+    return Number.isNaN(n) ? undefined : n;
+  }
 
-      const isAssigned = table.guestIds.includes(guestId);
+  function toggleGuest(tableId: string, guestId: string) {
+    const table = layout.tables.find((t) => t.id === tableId);
+    if (!table) return;
+
+    const isAssigned = table.guestIds.includes(guestId);
+    const tableNum = tableNumberFromLabel(table.label);
+
+    setLayout((prev) => {
+      const t = prev.tables.find((x) => x.id === tableId);
+      if (!t) return prev;
+
+      const assigned = t.guestIds.includes(guestId);
       let next: SeatingLayout;
 
-      if (isAssigned) {
+      if (assigned) {
         next = {
-          tables: prev.tables.map((t) =>
-            t.id === tableId ? { ...t, guestIds: t.guestIds.filter((id) => id !== guestId) } : t,
+          tables: prev.tables.map((x) =>
+            x.id === tableId ? { ...x, guestIds: x.guestIds.filter((id) => id !== guestId) } : x,
           ),
         };
       } else {
-        if (table.guestIds.length >= table.seats) return prev;
+        if (t.guestIds.length >= t.seats) return prev;
         next = {
-          tables: prev.tables.map((t) => {
-            if (t.id === tableId) return { ...t, guestIds: [...t.guestIds, guestId] };
-            return { ...t, guestIds: t.guestIds.filter((id) => id !== guestId) };
+          tables: prev.tables.map((x) => {
+            if (x.id === tableId) return { ...x, guestIds: [...x.guestIds, guestId] };
+            return { ...x, guestIds: x.guestIds.filter((id) => id !== guestId) };
           }),
         };
       }
@@ -104,6 +129,10 @@ export function SeatingPage() {
       scheduleSave(next);
       return next;
     });
+
+    if (tableNum !== undefined) {
+      updateGuest(event.id, guestId, { tableNumber: isAssigned ? undefined : tableNum }).catch(() => {});
+    }
   }
 
   const selected = layout.tables.find((t) => t.id === selectedTable);
@@ -115,7 +144,13 @@ export function SeatingPage() {
     <div>
       <PageHeader title="Seating" titleKh="តុអង្គុយ" />
 
-      <form className="glass-strong mb-6 flex gap-2 rounded-[22px] p-4" onSubmit={onAdd}>
+      {(saveError || saving) && (
+        <p className={`mb-4 text-sm ${saveError ? "text-danger" : "text-muted"}`}>
+          {saveError || pick(lang, "កំពុងរក្សាទុក…", "Saving…")}
+        </p>
+      )}
+
+      <form className="glass-strong mb-6 flex flex-col gap-2 rounded-[22px] p-4 sm:flex-row" onSubmit={onAdd}>
         <input
           className="field flex-1"
           placeholder={pick(lang, "តុ A, B, C…", "Table A, B, C…")}
@@ -123,7 +158,7 @@ export function SeatingPage() {
           onChange={(e) => setLabel(e.target.value)}
           required
         />
-        <button type="submit" className="btn-primary">+ {pick(lang, "តុ", "Table")}</button>
+        <button type="submit" className="btn-primary shrink-0">+ {pick(lang, "តុ", "Table")}</button>
       </form>
 
       {layout.tables.length === 0 ? (
@@ -132,10 +167,11 @@ export function SeatingPage() {
         <>
           <div
             ref={canvasRef}
-            className="glass-strong relative min-h-[420px] overflow-hidden rounded-[22px]"
-            onMouseMove={onDragMove}
-            onMouseUp={onDragEnd}
-            onMouseLeave={onDragEnd}
+            className="glass-strong relative min-h-[320px] touch-none overflow-hidden rounded-[22px] sm:min-h-[420px]"
+            onPointerMove={onDragMove}
+            onPointerUp={onDragEnd}
+            onPointerLeave={onDragEnd}
+            onPointerCancel={onDragEnd}
           >
             <p className="absolute left-4 top-3 text-xs text-muted">
               {pick(lang, "អូសតុដើម្បីរៀប · ចុច 👥 ដើម្បីចាត់ភ្ញៀវ", "Drag tables · tap 👥 to assign guests")}
@@ -218,9 +254,14 @@ function TableNode({
 
   return (
     <div
-      className={`absolute flex h-20 w-20 flex-col items-center justify-center rounded-full border-2 border-dashed bg-white/5 active:cursor-grabbing ${dragging ? "z-10 scale-105 border-accent" : selected ? "border-accent bg-white/10" : "cursor-grab border-white/25"}`}
-      style={{ left: table.x, top: table.y }}
-      onMouseDown={onDragStart}
+      className={`absolute flex h-20 w-20 touch-none flex-col items-center justify-center rounded-full border-2 border-dashed bg-white/5 select-none active:cursor-grabbing ${dragging ? "z-10 scale-105 border-accent" : selected ? "border-accent bg-white/10" : "cursor-grab border-white/25"}`}
+      style={{ left: table.x, top: table.y, touchAction: "none" }}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        onDragStart();
+      }}
     >
       <span className="font-khmer text-sm font-bold">{table.label}</span>
       <span className="text-[10px] text-muted">{table.guestIds.length}/{table.seats}</span>
@@ -229,8 +270,8 @@ function TableNode({
       )}
       <button
         type="button"
-        className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-white/15 text-xs"
-        onMouseDown={(e) => e.stopPropagation()}
+        className="absolute -right-1 -top-1 flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-xs"
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); onAssign(); }}
       >
         👥

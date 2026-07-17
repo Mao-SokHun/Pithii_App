@@ -435,9 +435,20 @@ export async function getPublicInvite(eventId: string) {
   return res.data;
 }
 
+export async function getInviteStats(eventId: string) {
+  const res = await apiFetch<{ data: import("./types").InviteStats }>(`/events/${eventId}/invite-stats`);
+  return res.data;
+}
+
 export async function submitPublicRsvp(
   eventId: string,
-  input: { name: string; phone?: string; rsvpStatus: RsvpStatus; plusOnes?: number },
+  input: {
+    name: string;
+    phone?: string;
+    rsvpStatus: RsvpStatus;
+    plusOnes?: number;
+    mealPreference?: string;
+  },
 ) {
   const res = await publicFetch<{ data: Guest }>(`/rsvp/${eventId}`, {
     method: "POST",
@@ -479,8 +490,17 @@ export async function publicCheckin(token: string) {
 export async function getCheckinPreview(token: string) {
   const res = await publicFetch<{
     data: {
-      guest: { id: string; name: string; nameKh?: string; checkedIn: boolean };
-      event: { name: string; nameKh?: string; date?: string };
+      guest: {
+        id: string;
+        name: string;
+        nameKh?: string;
+        checkedIn: boolean;
+        mealPreference?: string;
+        side?: string;
+        tableNumber?: number;
+        plusOnes?: number;
+      };
+      event: { name: string; nameKh?: string; date?: string; location?: string };
     };
   }>(`/checkin/${token}`);
   return res.data;
@@ -737,6 +757,57 @@ export async function repayReciprocity(entryId: string, note?: string) {
     body: JSON.stringify({ note }),
   });
   return res.data;
+}
+
+export async function createReciprocityEntry(input: {
+  counterpartyName: string;
+  counterpartyPhone?: string;
+  amountReceived: number;
+  currency?: string;
+  eventDate?: string;
+  eventType?: string;
+  note?: string;
+}) {
+  const res = await apiFetch<{ data: ReciprocityEntry }>("/reciprocity", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return res.data;
+}
+
+export async function remindPendingGuests(eventId: string) {
+  const res = await apiFetch<{ data: { sent: number; skipped: number; total: number } }>(
+    `/events/${eventId}/guests/remind-pending`,
+    { method: "POST" },
+  );
+  return res.data;
+}
+
+export type EventCollaborator = {
+  id: string;
+  eventId: string;
+  email: string;
+  role: "OWNER" | "EDITOR" | "VIEWER";
+  invitedAt: string;
+  acceptedAt?: string | null;
+  user?: { id: string; name: string; nameKh?: string; email: string } | null;
+};
+
+export async function listCollaborators(eventId: string) {
+  const res = await apiFetch<{ data: EventCollaborator[] }>(`/events/${eventId}/collaborators`);
+  return res.data;
+}
+
+export async function inviteCollaborator(eventId: string, email: string, role: "EDITOR" | "VIEWER" = "EDITOR") {
+  const res = await apiFetch<{ data: EventCollaborator }>(`/events/${eventId}/collaborators`, {
+    method: "POST",
+    body: JSON.stringify({ email, role }),
+  });
+  return res.data;
+}
+
+export async function removeCollaborator(eventId: string, collaboratorId: string) {
+  await apiFetch(`/events/${eventId}/collaborators/${collaboratorId}`, { method: "DELETE" });
 }
 
 // ── Live streams (MVP #3) ──

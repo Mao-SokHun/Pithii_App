@@ -2,7 +2,7 @@ import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { checkinUrl, qrDataUrl } from "../lib/qr.js";
-import { getOwnedEvent } from "../lib/eventAccess.js";
+import { getAccessibleEvent, getOwnedEvent } from "../lib/eventAccess.js";
 import { eventIdFrom } from "../lib/routeParams.js";
 import { prisma } from "../lib/prisma.js";
 import { authenticate } from "../middleware/auth.js";
@@ -26,9 +26,13 @@ const guestSchema = z.object({
   seatNumber: z.number().int().optional(),
 });
 
+async function requireEventAccess(req: import("express").Request, eventId: string) {
+  return getAccessibleEvent(req.user!.id, req.user!.email, eventId);
+}
+
 router.get("/", async (req, res) => {
   const eventId = eventIdFrom(req.params);
-  const event = await getOwnedEvent(req.user!.id, eventId);
+  const event = await requireEventAccess(req, eventId);
   if (!event) return res.status(404).json({ error: "Event not found" });
 
   const { search, status } = req.query;
@@ -53,7 +57,7 @@ router.get("/", async (req, res) => {
 
 router.get("/export", async (req, res) => {
   const eventId = eventIdFrom(req.params);
-  const event = await getOwnedEvent(req.user!.id, eventId);
+  const event = await requireEventAccess(req, eventId);
   if (!event) return res.status(404).json({ error: "Event not found" });
 
   const guests = await prisma.guest.findMany({ where: { eventId }, orderBy: { name: "asc" } });
@@ -71,7 +75,7 @@ router.get("/export", async (req, res) => {
 
 router.post("/import", async (req, res) => {
   const eventId = eventIdFrom(req.params);
-  const event = await getOwnedEvent(req.user!.id, eventId);
+  const event = await requireEventAccess(req, eventId);
   if (!event) return res.status(404).json({ error: "Event not found" });
 
   const { csv } = req.body as { csv?: string };
@@ -102,7 +106,7 @@ router.post("/import", async (req, res) => {
 
 router.get("/stats", async (req, res) => {
   const eventId = eventIdFrom(req.params);
-  const event = await getOwnedEvent(req.user!.id, eventId);
+  const event = await requireEventAccess(req, eventId);
   if (!event) return res.status(404).json({ error: "Event not found" });
 
   const groups = await prisma.guest.groupBy({
@@ -117,7 +121,7 @@ router.get("/stats", async (req, res) => {
 
 router.post("/", async (req, res) => {
   const eventId = eventIdFrom(req.params);
-  const event = await getOwnedEvent(req.user!.id, eventId);
+  const event = await requireEventAccess(req, eventId);
   if (!event) return res.status(404).json({ error: "Event not found" });
 
   const parsed = guestSchema.safeParse(req.body);
@@ -129,9 +133,63 @@ router.post("/", async (req, res) => {
   return res.status(201).json({ data: guest });
 });
 
+router.post("/remind-pending", async (req, res) => {
+  const eventId = eventIdFrom(req.params);
+  const event = await requireEventAccess(req, eventId);
+  if (!event) return res.status(404).json({ error: "Event not found" });
+
+  const { sendTelegramMessage, isTelegramConfigured } = await import("../lib/telegram.js");
+  const base = process.env.PLATFORM_URL ?? "http://localhost:5173";
+  const inviteUrl = `${base}/invite/${event.id}`;
+  const eventTitle = event.nameKh || event.name;
+
+  const pending = await prisma.guest.findMany({
+    where: { eventId, rsvpStatus: "PENDING" },
+  });
+
+  let sent = 0;
+  let skipped = 0;
+
+  for (const guest of pending) {
+    if (!guest.phone) {
+      skipped++;
+      continue;
+    }
+    const user = await prisma.user.findFirst({
+      where: { phone: guest.phone, telegramChatId: { not: null } },
+    });
+    if (!user?.telegramChatId || !isTelegramConfigured()) {
+      skipped++;
+      continue;
+    }
+    try {
+      await sendTelegramMessage(
+        user.telegramChatId,
+        [
+          `🎊 <b>អញ្ជើញពិធី / Event invitation</b>`,
+          ``,
+          `សូមអញ្ជើញ ${guest.nameKh || guest.name} ចូលរួម <b>${eventTitle}</b>`,
+          `Please RSVP for <b>${eventTitle}</b>`,
+          ``,
+          inviteUrl,
+        ].join("\n"),
+      );
+      await prisma.guest.update({
+        where: { id: guest.id },
+        data: { smsReminderSent: true },
+      });
+      sent++;
+    } catch {
+      skipped++;
+    }
+  }
+
+  return res.json({ data: { sent, skipped, total: pending.length } });
+});
+
 router.get("/:guestId/qr", async (req, res) => {
   const eventId = eventIdFrom(req.params);
-  const event = await getOwnedEvent(req.user!.id, eventId);
+  const event = await requireEventAccess(req, eventId);
   if (!event) return res.status(404).json({ error: "Event not found" });
 
   const guest = await prisma.guest.findFirst({
@@ -146,7 +204,7 @@ router.get("/:guestId/qr", async (req, res) => {
 
 router.put("/:guestId", async (req, res) => {
   const eventId = eventIdFrom(req.params);
-  const event = await getOwnedEvent(req.user!.id, eventId);
+  const event = await requireEventAccess(req, eventId);
   if (!event) return res.status(404).json({ error: "Event not found" });
 
   const parsed = guestSchema.partial().safeParse(req.body);
@@ -166,7 +224,7 @@ router.put("/:guestId", async (req, res) => {
 
 router.delete("/:guestId", async (req, res) => {
   const eventId = eventIdFrom(req.params);
-  const event = await getOwnedEvent(req.user!.id, eventId);
+  const event = await requireEventAccess(req, eventId);
   if (!event) return res.status(404).json({ error: "Event not found" });
 
   const existing = await prisma.guest.findFirst({
@@ -180,7 +238,7 @@ router.delete("/:guestId", async (req, res) => {
 
 router.post("/:guestId/checkin", async (req, res) => {
   const eventId = eventIdFrom(req.params);
-  const event = await getOwnedEvent(req.user!.id, eventId);
+  const event = await requireEventAccess(req, eventId);
   if (!event) return res.status(404).json({ error: "Event not found" });
 
   const result = await prisma.guest.updateMany({

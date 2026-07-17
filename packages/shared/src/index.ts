@@ -10,3 +10,4 @@ export * from "./data/vendors";
 export * from "./data/inviteTemplates";
 export * from "./data/inviteCeremonyTypes";
 export * from "./data/budgetTemplates";
+export * from "./shareLinks";

@@ -48,6 +48,7 @@ export function PublicInvitePage() {
   const [phone, setPhone] = useState("");
   const [rsvpStatus, setRsvpStatus] = useState<RsvpStatus>("CONFIRMED");
   const [plusOnes, setPlusOnes] = useState("0");
+  const [mealPreference, setMealPreference] = useState("");
   const [done, setDone] = useState(false);
   const [checkinUrl, setCheckinUrl] = useState("");
   const [error, setError] = useState("");
@@ -71,7 +72,8 @@ export function PublicInvitePage() {
         phone: phone || undefined,
         rsvpStatus,
         plusOnes: Number(plusOnes) || 0,
-      }) as Guest & { checkinUrl?: string };
+        mealPreference: mealPreference || undefined,
+      }) as Guest & { checkinUrl?: string; updated?: boolean };
       if (guest.checkinUrl) setCheckinUrl(guest.checkinUrl);
       else if (guest.qrCode) setCheckinUrl(`${window.location.origin}/checkin/${guest.qrCode}`);
       setDone(true);
@@ -152,6 +154,15 @@ export function PublicInvitePage() {
                   ))}
                 </div>
                 <input className="field" type="number" min={0} placeholder={pick(lang, "ភ្ញៀវបន្ថែម", "+ guests")} value={plusOnes} onChange={(e) => setPlusOnes(e.target.value)} />
+                {rsvpStatus === "CONFIRMED" && (
+                  <select className="field" value={mealPreference} onChange={(e) => setMealPreference(e.target.value)}>
+                    <option value="">{pick(lang, "អាហារ — ធម្មតា", "Meal — Standard")}</option>
+                    <option value="vegetarian">{pick(lang, "បួស", "Vegetarian")}</option>
+                    <option value="halal">Halal</option>
+                    <option value="kids">{pick(lang, "កុមារ", "Kids menu")}</option>
+                  </select>
+                )}
+                <p className="text-xs text-muted">{pick(lang, "បញ្ចូលទូរស័ព្ទដើម្បីកែ RSVP ពេលក្រោយ", "Add phone to update your RSVP later")}</p>
                 {error && <p className="text-sm text-danger">{error}</p>}
                 <button type="submit" className="btn-primary w-full">{pick(lang, "ផ្ញើ RSVP", "Send RSVP")}</button>
               </form>

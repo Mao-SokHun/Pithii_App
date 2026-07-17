@@ -65,8 +65,9 @@ pithii/
 | `GEMINI_API_KEY` | Google Gemini for AI routes |
 | `GEMINI_MODEL` | e.g. `gemini-1.5-flash` |
 | `PLATFORM_URL` | Web URL for share links |
-| `API_PUBLIC_URL` | Public URL for uploaded images |
-| `CORS_ORIGIN` | Web origin (default `http://localhost:5173`) |
+| `API_PUBLIC_URL` | Public URL for uploaded images (fallback when Cloudinary off) |
+| `CORS_ORIGIN` | Web origin(s), comma-separated |
+| `CLOUDINARY_*` | Image storage (required on Render) |
 
 **Platform** (`platform/.env`):
 
@@ -76,8 +77,72 @@ pithii/
 
 ## Deploy
 
-- **Platform (Vercel):** deploy `platform/` — `vercel.json` included for SPA routing.
-- **API (Railway):** deploy `backend/` — `railway.toml` included. Set env vars and run `prisma migrate deploy` on deploy.
+Stack: **Vercel** (web) + **Render** (API) + **Neon** (PostgreSQL) + **Cloudinary** (images).
+
+### 1. Database (Neon)
+
+1. Create a project at [neon.tech](https://neon.tech).
+2. Copy the pooled connection string → `DATABASE_URL` for the API.
+
+Migrations run automatically on Render deploy (`prisma migrate deploy`).
+
+### 2. API (Render)
+
+**Option A — Blueprint (recommended):** Render → **New Blueprint** → connect repo → select `render.yaml`.
+
+**Option B — Manual web service:**
+
+| Setting | Value |
+|---------|--------|
+| Root directory | `backend` |
+| Build | `npm ci && npx prisma generate && npm run build` |
+| Start | `npx prisma migrate deploy && npm start` |
+| Health check | `/api/health` |
+
+**Environment variables** (Render dashboard):
+
+| Variable | Example |
+|----------|---------|
+| `DATABASE_URL` | Neon pooled URL |
+| `JWT_SECRET` | long random string (Render can auto-generate) |
+| `CORS_ORIGIN` | `https://your-app.vercel.app` |
+| `PLATFORM_URL` | `https://your-app.vercel.app` |
+| `API_PUBLIC_URL` | `https://pithii-api.onrender.com` |
+| `CLOUDINARY_CLOUD_NAME` | from Cloudinary dashboard |
+| `CLOUDINARY_API_KEY` | from Cloudinary dashboard |
+| `CLOUDINARY_API_SECRET` | from Cloudinary dashboard |
+| `CLOUDINARY_FOLDER` | `pithii` |
+| `GEMINI_API_KEY` | optional — `AIzaSy...` from Google AI Studio |
+| `TELEGRAM_BOT_TOKEN` | optional — for Telegram OTP |
+| `TELEGRAM_BOT_USERNAME` | optional |
+
+After deploy, set Telegram webhook (if used):
+
+```
+https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://YOUR-API.onrender.com/api/telegram/webhook
+```
+
+### 3. Web (Vercel)
+
+1. Import repo at [vercel.com](https://vercel.com).
+2. **Root Directory:** `platform`
+3. Framework: Vite (auto-detected; `vercel.json` handles monorepo install)
+4. **Environment variable:**
+
+| Variable | Value |
+|----------|--------|
+| `VITE_API_URL` | `https://YOUR-API.onrender.com/api` |
+
+5. Deploy. Vercel preview URLs (`*.vercel.app`) are allowed by CORS automatically.
+
+### 4. Post-deploy checklist
+
+- [ ] `GET https://YOUR-API.onrender.com/api/health` → `{ "ok": true }`
+- [ ] Register / login on production URL
+- [ ] Upload a photo → URL starts with `https://res.cloudinary.com/`
+- [ ] Update Render `CORS_ORIGIN` + `PLATFORM_URL` to final Vercel domain
+
+> **Note:** Render free tier sleeps after inactivity (~50s cold start). Upgrade or use a ping service if needed.
 
 ## Scripts
 

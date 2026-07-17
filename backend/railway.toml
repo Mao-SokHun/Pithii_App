@@ -2,6 +2,6 @@
 builder = "NIXPACKS"
 
 [deploy]
-startCommand = "node dist/index.js"
+startCommand = "npx prisma migrate deploy && node dist/index.js"
 healthcheckPath = "/api/health"
 restartPolicyType = "ON_FAILURE"

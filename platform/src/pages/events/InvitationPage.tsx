@@ -19,12 +19,14 @@ import {
 import { useLanguage } from "../../context/LanguageContext";
 import type { EventOutletContext } from "../../components/EventLayout";
 import { InvitePreview } from "../../components/InvitePreview";
+import { ShareButtons } from "../../components/ShareButtons";
 import { FeatureHero, SectionCard, copyText } from "../../components/ui";
 
 const LINKS = [
   { key: "invite", label: { kh: "សំបុត្រ + RSVP", en: "Invitation + RSVP" }, urlKey: "inviteUrl" as const },
   { key: "photos", label: { kh: "រូបថត Live", en: "Photo wall" }, urlKey: "photoWallUrl" as const },
   { key: "live", label: { kh: "Timeline Live", en: "Live timeline" }, urlKey: "liveUrl" as const },
+  { key: "timeline", label: { kh: "កម្មវិធី", en: "Event program" }, urlKey: "timelineUrl" as const },
   { key: "gifts", label: { kh: "អំណោយ KHQR", en: "Digital gifts" }, urlKey: "giftUrl" as const },
 ];
 
@@ -409,6 +411,9 @@ export function InvitationPage() {
                 );
               })}
             </div>
+            {links?.inviteUrl && (
+              <ShareButtons url={links.inviteUrl} title={event.nameKh || event.name} />
+            )}
           </SectionCard>
         </div>
       </div>

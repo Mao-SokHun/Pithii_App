@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { io } from "socket.io-client";
-import { getApiOrigin } from "@pithii/shared";
+import { getApiOrigin, getToken } from "@pithii/shared";
 
 export function useEventSocket(
   eventId: string | undefined,
@@ -8,7 +8,11 @@ export function useEventSocket(
 ) {
   useEffect(() => {
     if (!eventId) return;
-    const socket = io(getApiOrigin(), { transports: ["websocket", "polling"] });
+    const token = getToken();
+    const socket = io(getApiOrigin(), {
+      transports: ["websocket", "polling"],
+      auth: token ? { token } : {},
+    });
     socket.emit("join-event", eventId);
     if (handlers.onNewPhoto) socket.on("new-photo", handlers.onNewPhoto);
     if (handlers.onTimelineUpdate) socket.on("timeline-update", handlers.onTimelineUpdate);

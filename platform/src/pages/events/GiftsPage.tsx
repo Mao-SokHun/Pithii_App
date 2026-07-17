@@ -3,6 +3,7 @@ import { useOutletContext } from "react-router-dom";
 import {
   confirmGift,
   createGift,
+  createReciprocityEntry,
   deleteGift,
   getEventKhqr,
   getShareLinks,
@@ -38,6 +39,10 @@ export function GiftsPage() {
   const [copied, setCopied] = useState(false);
   const [reciprocity, setReciprocity] = useState<ReciprocityEntry[]>([]);
   const [owedTotal, setOwedTotal] = useState(0);
+  const [recipName, setRecipName] = useState("");
+  const [recipAmount, setRecipAmount] = useState("");
+  const [recipNote, setRecipNote] = useState("");
+  const [showRecipForm, setShowRecipForm] = useState(false);
 
   function load() {
     listGifts(event.id).then((d) => { setGifts(d.gifts); setTotal(d.total); });
@@ -184,6 +189,25 @@ export function GiftsPage() {
         <p className="mb-4 text-sm text-muted">
           {pick(lang, "បញ្ជាក់អំណោយ → auto-track ត្រូវសងពេលគេមានពិធី", "Confirm gift → auto-track what you owe at their future event")}
         </p>
+        <button type="button" className="btn-ghost mb-4 text-xs" onClick={() => setShowRecipForm(!showRecipForm)}>
+          + {pick(lang, "កត់ត្រូវសងដោយដៃ", "Add manual entry")}
+        </button>
+        {showRecipForm && (
+          <form className="mb-4 space-y-3 rounded-xl bg-white/5 p-4" onSubmit={async (e: FormEvent) => {
+            e.preventDefault();
+            await createReciprocityEntry({
+              counterpartyName: recipName,
+              amountReceived: Number(recipAmount),
+              note: recipNote || undefined,
+            });
+            setRecipName(""); setRecipAmount(""); setRecipNote(""); setShowRecipForm(false); load();
+          }}>
+            <input className="field font-khmer" placeholder={t(lang, "name")} value={recipName} onChange={(e) => setRecipName(e.target.value)} required />
+            <input className="field" type="number" placeholder="$" value={recipAmount} onChange={(e) => setRecipAmount(e.target.value)} required />
+            <input className="field" placeholder={pick(lang, "កំណត់ចំណាំ", "Note")} value={recipNote} onChange={(e) => setRecipNote(e.target.value)} />
+            <button type="submit" className="btn-primary w-full">{t(lang, "save")}</button>
+          </form>
+        )}
         {reciprocity.length === 0 ? (
           <p className="text-sm text-muted">{pick(lang, "មិនទាន់មាន", "None yet")}</p>
         ) : (
